@@ -50,3 +50,4 @@ Log sinh ra khi chạy `node src/index.js` và gọi API bằng curl. Mỗi dòn
 {"ts":"2026-12-10T03:14:59.633Z","level":"info","message":"task started","correlationId":"run-9f7b3ce9-69ce-4979-9772-9e7ba0d6fea3","scheduleId":"e4fe5e45-cd98-4479-80b0-4ed835202175","type":"FORM_FILL","attempt":1,"maxAttempts":3}
 {"ts":"2026-12-10T03:14:59.633Z","level":"info","message":"task started","correlationId":"run-7d478e6d-0903-4d9c-8d71-b0a3f6000579","scheduleId":"b30ade34-b657-484f-b817-c436204399e5","type":"FILE_READ","attempt":1,"maxAttempts":3}
 ```
+

@@ -1,7 +1,15 @@
-const { parseExpression } = require('cron-parser');
+// Supports cron-parser v4 (parseExpression) and v5 (CronExpressionParser.parse).
+const cronParser = require("cron-parser");
+
+function parse(expr, options) {
+  if (typeof cronParser.parseExpression === "function") {
+    return cronParser.parseExpression(expr, options);
+  }
+  return cronParser.CronExpressionParser.parse(expr, options);
+}
 
 function nextCronRun(expr, from) {
-  return parseExpression(expr, { currentDate: from }).next().toDate().toISOString();
+  return parse(expr, { currentDate: from }).next().toDate().toISOString();
 }
 
 function isValidCron(expr) {
