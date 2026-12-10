@@ -1,0 +1,174 @@
+openapi: 3.0.3
+info:
+  title: Schedule Task API
+  version: 1.0.0
+  description: Create, push, track, pause and cancel scheduled tasks.
+servers:
+  - url: http://localhost:3000
+tags: [{ name: Schedules }, { name: Health }]
+paths:
+  /api/schedules:
+    post:
+      tags: [Schedules]
+      summary: Create a schedule task (one-time or recurring)
+      parameters:
+        - { name: Idempotency-Key, in: header, required: false, schema: { type: string } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CreateSchedule' } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/TaskResponse' } } } }
+        '200': { description: Duplicate idempotency key, content: { application/json: { schema: { $ref: '#/components/schemas/TaskResponse' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+    get:
+      tags: [Schedules]
+      summary: List tasks
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [PENDING, RUNNING, RETRYING, SUCCESS, FAILED, PAUSED, CANCELLED] } }
+        - { name: type, in: query, schema: { type: string, enum: [FILE_READ, FILE_IMPORT, FORM_FILL, EMAIL] } }
+        - { name: limit, in: query, schema: { type: integer, default: 20, maximum: 100 } }
+        - { name: offset, in: query, schema: { type: integer, default: 0 } }
+      responses:
+        '200': { description: OK }
+  /api/schedules/push:
+    post:
+      tags: [Schedules]
+      summary: Push one or many tasks from an external system
+      parameters:
+        - { name: Idempotency-Key, in: header, required: false, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/CreateSchedule'
+                - type: array
+                  items: { $ref: '#/components/schemas/CreateSchedule' }
+                  maxItems: 100
+                - type: object
+                  properties: { tasks: { type: array, items: { $ref: '#/components/schemas/CreateSchedule' }, maxItems: 100 } }
+      responses:
+        '202': { description: Accepted (queued / duplicate / rejected summary per item) }
+        '400': { $ref: '#/components/responses/Error' }
+  /api/schedules/{id}:
+    get:
+      tags: [Schedules]
+      summary: Task detail
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/TaskResponse' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/schedules/{id}/runs:
+    get:
+      tags: [Schedules]
+      summary: Execution history (actual start/finish times, attempts, errors)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { description: OK }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/schedules/{id}/cancel:
+    patch:
+      tags: [Schedules]
+      summary: Cancel a task that has not started (PENDING, RETRYING, PAUSED)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { description: Cancelled }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/schedules/{id}/pause:
+    patch:
+      tags: [Schedules]
+      summary: Pause a PENDING or RETRYING task
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { description: Paused }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/schedules/{id}/resume:
+    patch:
+      tags: [Schedules]
+      summary: Resume a PAUSED task
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { description: Resumed }
+        '409': { $ref: '#/components/responses/Error' }
+  /health:
+    get: { tags: [Health], summary: Liveness, responses: { '200': { description: OK } } }
+  /ready:
+    get: { tags: [Health], summary: Readiness (DB + scheduler), responses: { '200': { description: Ready }, '503': { description: Not ready } } }
+components:
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string } }
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error:
+                type: object
+                properties:
+                  code: { type: string, example: VALIDATION_ERROR }
+                  message: { type: string }
+                  details: { type: array, items: { type: object } }
+                  correlationId: { type: string }
+  schemas:
+    CreateSchedule:
+      type: object
+      required: [type, payload]
+      properties:
+        type: { type: string, enum: [FILE_READ, FILE_IMPORT, FORM_FILL, EMAIL] }
+        scheduleAt: { type: string, format: date-time, description: One-time run. Mutually exclusive with cronExpr. }
+        cronExpr: { type: string, example: '0 8 * * *', description: Recurring run (5-field cron, UTC). }
+        maxAttempts: { type: integer, minimum: 1, maximum: 10, default: 3 }
+        timeoutMs: { type: integer, minimum: 100, maximum: 600000, default: 30000 }
+        idempotencyKey: { type: string, maxLength: 128 }
+        payload:
+          oneOf:
+            - title: FILE_READ
+              type: object
+              required: [path]
+              properties: { path: { type: string, example: hello.txt } }
+            - title: FILE_IMPORT
+              type: object
+              required: [paths]
+              properties: { paths: { type: array, items: { type: string }, maxItems: 100 } }
+            - title: FORM_FILL
+              type: object
+              required: [template, data]
+              properties: { template: { type: object }, data: { type: object } }
+            - title: EMAIL
+              type: object
+              required: [to, subject, body]
+              properties:
+                to: { type: array, items: { type: string, format: email } }
+                cc: { type: array, items: { type: string, format: email } }
+                bcc: { type: array, items: { type: string, format: email } }
+                subject: { type: string, maxLength: 200 }
+                body: { type: string }
+    Task:
+      type: object
+      properties:
+        id: { type: string }
+        type: { type: string }
+        payload: { type: object }
+        status: { type: string, enum: [PENDING, RUNNING, RETRYING, SUCCESS, FAILED, PAUSED, CANCELLED] }
+        source: { type: string, enum: [api, external] }
+        scheduleAt: { type: string, nullable: true }
+        cronExpr: { type: string, nullable: true }
+        nextRunAt: { type: string, nullable: true }
+        attempts: { type: integer }
+        maxAttempts: { type: integer }
+        timeoutMs: { type: integer }
+        lastError: { type: string, nullable: true }
+        result: { type: object, nullable: true }
+        correlationId: { type: string, nullable: true }
+        createdAt: { type: string }
+        updatedAt: { type: string }
+    TaskResponse:
+      type: object
+      properties:
+        data: { $ref: '#/components/schemas/Task' }
+        duplicate: { type: boolean }

@@ -1,0 +1,86 @@
+# REST Client (VS Code) / JetBrains HTTP Client format.
+# Bruno/Postman: import this file or use the curl equivalents in README.md.
+@baseUrl = http://localhost:3000
+@scheduleId = REPLACE_WITH_ID
+
+### Health
+GET {{baseUrl}}/health
+
+### Readiness
+GET {{baseUrl}}/ready
+
+### Create one-time FILE_READ task (runs now)
+POST {{baseUrl}}/api/schedules
+Content-Type: application/json
+
+{ "type": "FILE_READ", "payload": { "path": "hello.txt" } }
+
+### Create one-time task at a specific time
+POST {{baseUrl}}/api/schedules
+Content-Type: application/json
+
+{
+  "type": "EMAIL",
+  "scheduleAt": "2030-01-01T09:00:00+07:00",
+  "payload": { "to": ["boss@example.com"], "subject": "Weekly report", "body": "See attachment." },
+  "maxAttempts": 3,
+  "timeoutMs": 30000
+}
+
+### Create recurring task (every day 08:00 UTC)
+POST {{baseUrl}}/api/schedules
+Content-Type: application/json
+
+{
+  "type": "FORM_FILL",
+  "cronExpr": "0 8 * * *",
+  "payload": {
+    "template": { "title": "Report for {{date}}", "owner": "{{owner}}" },
+    "data": { "date": "2030-01-01", "owner": "An" }
+  }
+}
+
+### Create FILE_IMPORT task (several files)
+POST {{baseUrl}}/api/schedules
+Content-Type: application/json
+
+{ "type": "FILE_IMPORT", "payload": { "paths": ["users.csv", "orders.json"] } }
+
+### Push from an external system (idempotent with header)
+POST {{baseUrl}}/api/schedules/push
+Content-Type: application/json
+Idempotency-Key: order-2030-0001
+
+{
+  "type": "EMAIL",
+  "payload": { "to": ["ops@example.com"], "subject": "Alert", "body": "Job finished" }
+}
+
+### Push a batch
+POST {{baseUrl}}/api/schedules/push
+Content-Type: application/json
+
+{
+  "tasks": [
+    { "type": "FILE_READ", "payload": { "path": "hello.txt" }, "idempotencyKey": "batch-1" },
+    { "type": "FILE_READ", "payload": { "path": "hello.txt" }, "idempotencyKey": "batch-1" }
+  ]
+}
+
+### List tasks (filter + paging)
+GET {{baseUrl}}/api/schedules?status=PENDING&limit=20&offset=0
+
+### Task detail
+GET {{baseUrl}}/api/schedules/{{scheduleId}}
+
+### Run history
+GET {{baseUrl}}/api/schedules/{{scheduleId}}/runs
+
+### Pause / resume / cancel
+PATCH {{baseUrl}}/api/schedules/{{scheduleId}}/pause
+
+###
+PATCH {{baseUrl}}/api/schedules/{{scheduleId}}/resume
+
+###
+PATCH {{baseUrl}}/api/schedules/{{scheduleId}}/cancel
